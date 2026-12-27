@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="p33-build" content="18.29|2026-12-27 05:32:21">
+<meta name="p33-build" content="18.30|2026-12-27 08:39:54">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -11144,12 +11144,13 @@ try{Z3.bootReady();}catch(e){try{window.Z3BOOT&&window.Z3BOOT.kill&&window.Z3BOO
       What he copies to the second device is token:gist-id, so that device never has to look for the gist
         the file in the gist = { app, v, at: when it was made (ms), from: 'iPhone' | 'Mac', by: page load, iv, c: the locked save }
       Rules, as before: a device that has never synced takes the stored save; a change goes up 1.5 s after the last save; a newer
-      save from elsewhere is taken in (the page reloads with it) once no sheet or game is open; if both changed, the later wins
+      save from elsewhere is taken in (the page reloads with it) once no sheet or game is open; if both changed, the later wins,
+      and the one that lost is kept on the device (p33_prev): SYNC, BRING BACK
    4  on the Mac: a notice when the day goes off track, and the count on the Dock icon */
 (function(){
   if(window.claude&&typeof window.claude.use==='function')return;
   var Z=window.Z4;if(!Z)return;
-  var KEY='z1_zone23',MK='p33_sync',TK='p33_key',GK='p33_gist',NK='p33_ntf',OWN='p33_own',FILE='project33-save.json';
+  var KEY='z1_zone23',MK='p33_sync',TK='p33_key',GK='p33_gist',NK='p33_ntf',OWN='p33_own',PV='p33_prev',FILE='project33-save.json';
   var API=window.__p33api||'https://api.github.com',me=Math.random().toString(36).slice(2,10);
   var ua=navigator.userAgent||'',touch=navigator.maxTouchPoints>1,MAC=/Macintosh/.test(ua)&&!touch,IPH=/iPhone|iPod/.test(ua);
   var DEV=IPH?'iPhone':(/iPad/.test(ua)||(/Macintosh/.test(ua)&&touch))?'iPad':MAC?'Mac':/Android/.test(ua)?'Android':'computer';
@@ -11262,7 +11263,8 @@ try{Z3.bootReady();}catch(e){try{window.Z3BOOT&&window.Z3BOOT.kill&&window.Z3BOO
   function applySoon(){
     if(!pend)return;
     if(meta().at&&!safe()&&!document.hidden){setTimeout(applySoon,1500);return;}
-    var d=pend;pend=null;LOCK=true;
+    var d=pend,was=meta();pend=null;LOCK=true;
+    if(was.dirty||!was.at)keepPrev(ls(KEY),was.chg||Date.now(),DEV);     /* changes made here that never went up */
     if(!lsSet(KEY,d.s)){LOCK=false;state='error';err='storage';paint();return;}
     var m=meta();m.at=d.at;m.h=fnv(d.s);m.dirty=0;m.chg=0;setMeta(m);
     say('SYNCED FROM '+String(d.from||'YOUR OTHER DEVICE').toUpperCase());setTimeout(function(){location.reload();},400);
@@ -11273,7 +11275,7 @@ try{Z3.bootReady();}catch(e){try{window.Z3BOOT&&window.Z3BOOT.kill&&window.Z3BOO
     showModal('<div class="modal-head"><h3 style="margin:0">TWO SAVES</h3></div><p class="hint" style="margin:0 0 12px">This '+DEV+' has its own data, and so does your GitHub (from '+esc2(d.from||'another device')+', '+when(d.at)+'). Which one is right? The other one is replaced.</p>'+
       '<div class="modal-btns" style="flex-direction:column"><button class="solid" id="syT">USE THE ONE FROM GITHUB</button><button class="ghost" id="syK">KEEP THIS '+DEV.toUpperCase()+'’S</button></div>');
     el('syT').onclick=function(){hideModal();asking=false;take(d);};
-    el('syK').onclick=function(){hideModal();asking=false;var m=meta();m.at=d.at;m.dirty=1;m.h='';m.chg=Date.now();setMeta(m);step();};
+    el('syK').onclick=function(){hideModal();asking=false;keepPrev(d.s,d.at,d.from||'GitHub');var m=meta();m.at=d.at;m.dirty=1;m.h='';m.chg=Date.now();setMeta(m);step();};
   }
   /* what is stored was locked with another key: never written over unless he says so */
   function otherKey(){
@@ -11284,6 +11286,14 @@ try{Z3.bootReady();}catch(e){try{window.Z3BOOT&&window.Z3BOOT.kill&&window.Z3BOO
     var r=el('syR');if(r)r.onclick=function(){hideModal();asking=false;var m=meta();m.dirty=1;m.h='';m.chg=Date.now();setMeta(m);busy=true;
       push().then(function(){state='on';err='';},function(e){state='error';err=e&&e.code||'error';}).then(function(){busy=false;paint();if(state==='on')say('STORED');});};
   }
+  /* the save that lost: kept until the next one that loses */
+  function keepPrev(s,at,from){if(s&&hasRun(s))lsSet(PV,JSON.stringify({s:s,at:at,from:from}));}
+  function prev(){try{var p=JSON.parse(ls(PV)||'null');return p&&hasRun(p.s)?p:null;}catch(e){return null;}}
+  function bringBack(){var p=prev();if(!p)return;
+    confirmModal('Bring back the save of '+esc2(p.from)+', '+when(p.at)+'? It takes the place of the one you see now, on every device. The one you see now is kept here in its place.',function(){
+      keepPrev(ls(KEY),Date.now(),DEV);LOCK=true;if(!lsSet(KEY,p.s)){LOCK=false;say('THIS DEVICE IS OUT OF SPACE');return;}
+      var m=meta();m.dirty=1;m.h='';m.chg=Date.now();setMeta(m);say('BROUGHT BACK');setTimeout(function(){location.reload();},500);});
+  }
   function off(){[TK,GK,MK].forEach(lsDel);state='none';err='';etag='';last=null;clearTimeout(timer);}
   document.addEventListener('visibilitychange',function(){if(!key())return;if(document.hidden){if(meta().dirty){clearTimeout(timer);step();}}else step();});
   window.addEventListener('online',function(){step();});
@@ -11293,12 +11303,14 @@ try{Z3.bootReady();}catch(e){try{window.Z3BOOT&&window.Z3BOOT.kill&&window.Z3BOO
   var BOX='display:block;width:100%;box-sizing:border-box;margin-top:10px;min-height:48px;border:3px solid #16150f;background:#e7e3d0;color:#16150f;border-radius:0;';
   var LINK='https://github.com/settings/personal-access-tokens/new?name=Project+33&description=Keeps+Project+33+the+same+on+my+devices&expires_in=none&gists=write';
   function setup(){
-    var on=!!key();
+    var on=!!key(),pv=on&&prev();
     showModal('<div class="modal-head"><h3 style="margin:0">SYNC</h3><span class="modal-x" id="mClose">×</span></div>'+
       (on?'<p class="hint" style="margin:0 0 10px">On, through your own GitHub: <span id="syL">'+esc2(line())+'</span>.</p><p class="hint" style="margin:0 0 10px">For your other device: COPY THE KEY here, then MENU, Sync there, and paste it.</p>'+
-        '<div class="bkbtns"><button id="syC">COPY THE KEY<small>to paste on your other device</small></button><button id="syX">STOP HERE<small>your data stays on this device</small></button></div>'
+        '<div class="bkbtns"><button id="syC">COPY THE KEY<small>to paste on your other device</small></button>'+
+        (pv?'<button id="syB">BRING BACK<small>the save of '+esc2(pv.from)+', '+when(pv.at)+', that a newer one replaced</small></button>':'')+
+        '<button id="syX">STOP HERE<small>your data stays on this device</small></button></div>'
       :'<p class="hint" style="margin:0 0 10px">Keeps the phone and the Mac on the same save, through your own free GitHub account. Only a device with your key can read it.</p>'+
-        '<div class="step"><b>1 · GET A KEY</b><br>Open GitHub (all is filled in), press Generate token, press it again to confirm, and copy the key.<br><a style="'+BOX+'background:#16150f;color:#e7e3d0;padding:17px 8px;text-align:center;text-decoration:none;font:10px/1 \'Press Start 2P\',monospace" href="'+LINK+'" target="_blank" rel="noopener">OPEN GITHUB ↗</a></div>'+
+        '<div class="step"><b>1 · GET A KEY</b><br>Open GitHub. It may first ask for a code from your email. All is filled in: press Generate token twice and copy the key.<br><a style="'+BOX+'background:#16150f;color:#e7e3d0;padding:17px 8px;text-align:center;text-decoration:none;font:10px/1 \'Press Start 2P\',monospace" href="'+LINK+'" target="_blank" rel="noopener">OPEN GITHUB ↗</a></div>'+
         '<div class="step"><b>2 · PASTE IT HERE</b><br><input type="password" id="syI" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" style="'+BOX+'padding:8px 10px;font:20px VT323,monospace"></div>'+
         '<div class="step"><b>3 · THE OTHER DEVICE</b><br>Come back to this screen here, tap COPY THE KEY, and paste that there. It needs no new key.</div>'+
         '<div class="modal-btns"><button class="ghost" id="syN">CANCEL</button><button class="solid" id="syG">CONNECT</button></div>'));
@@ -11306,6 +11318,7 @@ try{Z3.bootReady();}catch(e){try{window.Z3BOOT&&window.Z3BOOT.kill&&window.Z3BOO
     if(on){
       el('syC').onclick=function(){var g=ls(GK);(navigator.clipboard?navigator.clipboard.writeText(key()+(g?':'+g:'')):Promise.reject()).then(function(){say('KEY COPIED');},function(){say('COULD NOT COPY HERE');});};
       el('syX').onclick=function(){off();hideModal();say('SYNC IS OFF HERE');};
+      if(pv)el('syB').onclick=bringBack;
       return;
     }
     el('syN').onclick=hideModal;
