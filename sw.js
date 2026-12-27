@@ -28,11 +28,10 @@ async function check() {
   reader.cancel().catch(() => {});
   const live = buildOf(text); if (live && live !== have) await fresh();
 }
-async function open(event) {
-  const kept = await (await caches.open(CACHE)).match(HOME);
-  if (!kept) return fetch(event.request);
-  event.waitUntil(check().catch(() => {}));
-  return kept;
+// the kept page, or the network's when nothing is kept (or the store fails)
+async function page(request) {
+  try { const kept = await (await caches.open(CACHE)).match(HOME); if (kept) return kept; } catch (e) {}
+  return fetch(request);
 }
 self.addEventListener('install', event => event.waitUntil((async () => { await fresh('default'); await (await caches.open(CACHE)).addAll(KEEP); await self.skipWaiting(); })()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
@@ -41,6 +40,6 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith(HOME) || url.searchParams.has('v') || request.headers.has('range')) return;
   if (name === '' || name === 'index.html') {
     if (request.mode !== 'navigate' && request.cache === 'reload') event.respondWith(fresh().catch(() => fetch(request)));   // MENU, UPDATE NOW
-    else event.respondWith(open(event));
+    else { const answer = page(request); event.respondWith(answer); event.waitUntil(answer.then(check).catch(() => {})); }
   } else if (PART.test(name) || KEEP.includes(name)) event.respondWith(caches.match(request, { ignoreSearch: true }).then(kept => kept || fetch(request)));
 });
